@@ -1,0 +1,25 @@
+# Push apps-script/ to the Apps Script project and update the existing web-app deployment (URL unchanged).
+name: Deploy Apps Script
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/**', '.clasp.json']
+  workflow_dispatch:
+concurrency: deploy-apps-script
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm i -g @google/clasp@2.4.2
+      - name: Credentials
+        env: { CLASPRC: '${{ secrets.CLASPRC_JSON }}' }
+        run: |
+          test -n "$CLASPRC" || { echo "Missing secret CLASPRC_JSON"; exit 1; }
+          printf '%s' "$CLASPRC" > ~/.clasprc.json
+      - name: Safety check (webhook must exist)
+        run: grep -q "function doPost(" apps-script/Code.gs && ! grep -q PENDIENTE .clasp.json
+      - run: clasp push -f
+      - run: clasp deploy -i AKfycbxxVmnWCVx_DQtbkZm396zpRVBBGUSURUfjZkeiEktI_8UZ5dFRrxkJULFJzeU-IPjj -d "GitHub ${GITHUB_SHA::7}"

@@ -56,7 +56,7 @@ function createApi() {
     Math, JSON, Date, Number, String, Object, Array, Error, RegExp,
   };
   vm.createContext(sandbox);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8'), sandbox, { filename: 'Code.gs' });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), sandbox, { filename: 'Code.gs' });
   const call = req => JSON.parse(sandbox.doPost({ postData: { contents: typeof req === 'string' ? req : JSON.stringify(req) } }).getContent());
   return { sandbox, ss, call };
 }
