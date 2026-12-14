@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fast Chili · Equipo</title>
+<link rel="stylesheet" href="icons/icons.css">
+<link rel="stylesheet" href="common.css">
+<style>
+.tabs{display:flex;gap:4px;padding:3px;background:var(--bg-neutral);border-radius:10px;margin-bottom:10px}
+.tabs button{flex:1;height:36px;border:none;border-radius:8px;font-size:14px;color:var(--text-secondary);padding:0}
+.tabs button.sel{background:var(--surface-2);color:var(--text-primary);font-weight:500}
+.sec{font-size:13px;font-weight:500;margin:14px 0 4px}
+.sec.gap{margin-top:22px;padding-top:12px;border-top:1px solid var(--border-strong)}
+.card{border:0.5px solid var(--border-strong);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--surface-2)}
+.crow{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.cn{flex:1;min-width:0}
+.t1{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{flex:0 0 auto;font-size:12px;padding:3px 8px;border-radius:6px;white-space:nowrap}
+.p-nuevo{background:var(--bg-accent);color:var(--text-accent)}
+.p-preparado{background:var(--bg-warning);color:var(--text-warning)}
+.p-entregado{background:var(--bg-success);color:var(--text-success)}
+.ed{font-size:11px;color:var(--text-warning)}
+.ln{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:0.5px solid var(--border)}
+.ln:last-child{border-bottom:none}
+.ln .q{flex:0 0 78px;font-size:14px;font-weight:500;white-space:nowrap}
+.ln .n{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ln.ok .n,.ln.ok .q{text-decoration:line-through;color:var(--text-secondary)}
+button.ck{flex:0 0 32px;width:32px;height:32px;padding:0;border-radius:8px;border:1px solid var(--border-stronger);color:var(--on-primary);font-size:16px;display:flex;align-items:center;justify-content:center}
+button.ck.on{background:var(--fill-primary);border-color:var(--fill-primary)}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--bg-neutral);color:var(--text-secondary);margin:2px 4px 0 0;white-space:nowrap}
+.chip.new{background:var(--bg-warning);color:var(--text-warning)}
+.cons{padding:8px 0;border-bottom:0.5px solid var(--border);display:flex;gap:8px;align-items:flex-start}
+.cons .top{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.cons.ok .top span{text-decoration:line-through;color:var(--text-secondary)}
+button.go{flex:0 0 auto;height:44px;padding:0 14px;border:none;border-radius:10px;background:var(--fill-primary);color:var(--on-primary);font-size:14px;white-space:nowrap}
+button.go.done{background:var(--bg-success);color:var(--text-success)}
+a.ib{color:var(--text-primary);text-decoration:none;border:0.5px solid var(--border-strong)}
+a.ib.off{opacity:.35;pointer-events:none}
+.bar{height:8px;border-radius:4px;background:var(--bg-neutral);overflow:hidden;margin:6px 0 10px}
+.bar div{height:100%;background:var(--text-success)}
+.note{font-size:13px;padding:6px 8px;border-radius:8px;background:var(--bg-neutral);margin-top:6px}
+.datebar{display:flex;align-items:center;gap:6px}
+.datebar button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px;display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+<div class="ph">
+ <div class="hdr">
+  <div class="logo"><i class="ti ti-pepper" aria-hidden="true"></i></div>
+  <div style="flex:1;min-width:0"><div style="font-weight:500;font-size:15px" id="who">Fast Chili</div>
+   <div class="datebar"><span class="meta" id="dlabel"></span></div></div>
+  <div class="datebar"><button id="dprev" aria-label="Día anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button id="dnext" aria-label="Día siguiente"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+ </div>
+ <div id="scr"><div class="center meta">Cargando…</div></div>
+</div>
+<script src="api.js"></script>
+<script>
+const KEY=qs('k');
+let day=qs('d')||tomorrow(),role='',O=[],bought={},CATS={},CL={},tab='ped',openN=null,busy=false;
+const S=()=>document.getElementById('scr');
+const label=o=>o.cliente+(o.seccion?' · '+o.seccion:'');
+const PL={nuevo:'Nuevo',preparado:'Preparado',entregado:'Entregado'};
+const pill=st=>el('span','pill p-'+st,PL[st]);
+function fail(m){const s=S();s.innerHTML='';s.appendChild(el('div','err',m))}
+async function load(){
+ try{const r=await api('staff.day',{key:KEY,entrega:day});role=r.role;O=r.orders;bought=r.bought||{};CATS=r.categories||{};CL=r.clients||{};render()}
+ catch(e){fail('No se pudo cargar: '+e.message)}
+}
+async function act(action,data){if(busy)return;busy=true;try{const r=await api(action,Object.assign({key:KEY},data));if(r.order){O=O.map(o=>o.numero==r.order.numero?r.order:o)}}catch(e){alert('No se guardó: '+e.message)}busy=false;render()}
+function render(){
+ document.getElementById('who').textContent='Fast Chili · '+(role=='reparto'?'Reparto':'Emiliano');
+ document.getElementById('dlabel').textContent='Entrega: '+nice(day)+(day==tomorrow()?' (mañana)':'');
+ (role=='reparto'?drv:emi)();
+}
+function emi(){const s=S();s.innerHTML='';const T=el('div','tabs');const k=O.filter(o=>o.estado=='nuevo').length;
+ [['ped','Pedidos'+(k?' ('+k+' nuevos)':'')],['com','Compras']].forEach(([id,t])=>{const b=el('button',id==tab?'sel':'',t);b.onclick=()=>{tab=id;openN=null;render()};T.appendChild(b)});s.appendChild(T);
+ const o=O.find(x=>x.numero==openN);(tab=='ped'?(o?()=>detail(s,o):()=>pedidos(s)):()=>compras(s))()}
+function pedidos(s){
+ if(!O.length){s.appendChild(el('div','meta','Todavía no hay pedidos para este día.'));return}
+ const cl=[...new Set(O.map(o=>o.cliente))];
+ const m0=el('div','meta',O.length+' pedidos · '+cl.length+' clientes');m0.style.marginBottom='8px';s.appendChild(m0);
+ cl.forEach(c=>O.filter(o=>o.cliente==c).forEach(o=>{const cd=el('div','card');const r=el('div','crow');r.setAttribute('role','button');r.tabIndex=0;
+  const cn=el('div','cn');const tl=el('div');tl.style.cssText='display:flex;align-items:center;gap:6px;min-width:0';const tt=el('div','t1',label(o));tt.style.minWidth='0';tl.appendChild(tt);
+  if(o.editado){const e=el('span','pill p-preparado','editado');e.style.cssText='font-size:11px;padding:1px 6px';tl.appendChild(e)}cn.appendChild(tl);
+  const m=el('div','meta',o.numero+' · '+(o.creado||'').split(' ')[1]+' · '+o.items.length+' productos');m.style.cssText='white-space:nowrap;overflow:hidden;text-overflow:ellipsis';cn.appendChild(m);
+  r.append(cn,pill(o.estado));const ch=el('span');ch.innerHTML='<i class="ti ti-chevron-right" aria-hidden="true"></i>';ch.style.color='var(--text-secondary)';r.appendChild(ch);
+  r.onclick=()=>{openN=o.numero;render();window.scrollTo(0,0)};r.onkeydown=e=>{if(e.key=='Enter')r.onclick()};cd.appendChild(r);s.appendChild(cd)}));
+}
+function lines(o,box,check){o.items.forEach((it,k)=>{const l=el('div','ln'+(check&&it.empacado?' ok':''));
+  if(check){const b=el('button','ck'+(it.empacado?' on':''));b.innerHTML=it.empacado?'<i class="ti ti-check" aria-hidden="true"></i>':'';b.setAttribute('aria-label','Listo '+it.nombre);b.onclick=()=>{it.empacado=!it.empacado;render();act('staff.pack',{numero:o.numero,idx:it.idx!=null?it.idx:k,empacado:it.empacado})};l.appendChild(b)}
+  l.append(el('span','q',fmtQ(it.cantidad)+' '+ul(it.unidad,it.cantidad)),el('span','n',it.nombre));if(it.nuevo)l.appendChild(el('span','chip new','nuevo'));box.appendChild(l)})}
+function detail(s,o){
+ const h=el('div');h.style.cssText='display:flex;align-items:center;gap:8px;margin-bottom:4px';
+ const bk=el('button','ib');bk.innerHTML='<i class="ti ti-arrow-left" aria-hidden="true"></i>';bk.setAttribute('aria-label','Volver');bk.onclick=()=>{openN=null;render()};
+ const t=el('div','cn');t.appendChild(el('div','t1',label(o)));t.appendChild(el('div','meta',o.numero+' · '+(o.creado||'').split(' ')[1]));h.append(bk,t,pill(o.estado));s.appendChild(h);
+ if(o.editado)s.appendChild(el('div','note','El cliente cambió este pedido: '+niceTs(o.editado)));
+ if(o.nota)s.appendChild(el('div','note','Nota: '+o.nota));
+ s.appendChild(el('div','sec','Marca cada producto al empacarlo'));
+ const box=el('div','card');lines(o,box,true);s.appendChild(box);
+ const left=o.items.filter(x=>!x.empacado).length;
+ if(o.estado=='nuevo'){const b=el('button','big',left?'Faltan '+left+' productos':'Marcar preparado');if(left)b.style.opacity='.55';b.onclick=()=>{if(left)return;openN=null;act('staff.status',{numero:o.numero,estado:'preparado'})};s.appendChild(b)}
+ else s.appendChild(el('div','meta',o.estado=='preparado'?'Listo para el repartidor':'Entregado '+(o.entregado_en||'')));
+}
+function compras(s){
+ const t={};O.forEach(o=>o.items.forEach(it=>{const k=it.nombre+'|'+it.unidad;(t[k]=t[k]||{n:it.nombre,u:it.unidad,id:it.producto_id,tot:0,w:[]});t[k].tot+=Number(it.cantidad);t[k].w.push([label(o),it.cantidad])}));
+ const keys=Object.keys(t);if(!keys.length){s.appendChild(el('div','meta','Nada por comprar para este día.'));return}
+ const groups={};Object.entries(t).forEach(([k,x])=>{x.k=k;const g=(x.id&&CATS[x.id])||'Productos nuevos';(groups[g]=groups[g]||[]).push(x)});
+ s.appendChild(el('div','meta',keys.filter(k=>!bought[k]).length+' de '+keys.length+' por comprar · se actualiza con cada pedido'));
+ const sh=el('button','sec2');sh.innerHTML='<i class="ti ti-brand-whatsapp" aria-hidden="true"></i> Compartir lista por WhatsApp';sh.style.marginTop='8px';
+ sh.onclick=()=>{const txt='Pedido Fast Chili '+nice(day)+'\n'+Object.values(t).filter(x=>!bought[x.k]).sort((a,b)=>a.n.localeCompare(b.n,'es')).map(x=>'• '+fmtQ(x.tot)+' '+ul(x.u,x.tot)+' '+x.n).join('\n');window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank')};s.appendChild(sh);
+ Object.keys(groups).sort((a,b)=>a=='Productos nuevos'?1:b=='Productos nuevos'?-1:a.localeCompare(b,'es')).forEach((g,gi)=>{s.appendChild(el('div','sec'+(gi?' gap':''),g));
+  groups[g].sort((a,b)=>a.n.localeCompare(b.n,'es')).forEach(x=>{const r=el('div','cons'+(bought[x.k]?' ok':''));
+   const b=el('button','ck'+(bought[x.k]?' on':''));b.innerHTML=bought[x.k]?'<i class="ti ti-check" aria-hidden="true"></i>':'';b.setAttribute('aria-label','Comprado '+x.n);
+   b.onclick=()=>{bought[x.k]=!bought[x.k];render();act('staff.bought',{entrega:day,clave:x.k,comprado:bought[x.k]})};
+   const cn=el('div','cn');const top=el('div','top');top.append(el('span',null,x.n),el('span',null,fmtQ(x.tot)+' '+ul(x.u,x.tot)));top.lastChild.style.fontWeight='500';cn.appendChild(top);
+   x.w.forEach(([c,q])=>cn.appendChild(el('span','chip',c+' '+fmtQ(q))));r.append(b,cn);s.appendChild(r)})});
+}
+function link(icon,href,lbl){const a=el('a','ib'+(href?'':' off'));a.innerHTML='<i class="ti ti-'+icon+'" aria-hidden="true"></i>';a.setAttribute('aria-label',lbl);if(href){a.href=href;a.target='_blank';a.rel='noopener'}return a}
+function drv(){const s=S();s.innerHTML='';
+ if(!O.length){s.appendChild(el('div','meta','No hay entregas para este día.'));return}
+ const done=O.filter(o=>o.estado=='entregado').length;
+ s.appendChild(el('div','meta',done+' de '+O.length+' pedidos entregados'));const bar=el('div','bar');const fill=el('div');fill.style.width=(done/O.length*100)+'%';bar.appendChild(fill);s.appendChild(bar);
+ [...new Set(O.map(o=>o.cliente))].forEach(c=>{const os=O.filter(o=>o.cliente==c);const cd=el('div','card');const info=CL[os[0].cliente_id]||{};
+  const h=el('div');h.style.cssText='display:flex;align-items:center;gap:8px';
+  const cn=el('div','cn');cn.appendChild(el('div','t1',c));cn.appendChild(el('div','meta',os.length==1?'1 pedido':os.length+' pedidos · se entregan juntos'));
+  const wa=(info.whatsapp||'').replace(/\D/g,'');
+  h.append(cn,link('map-pin',info.ubicacion||'','Ubicación de '+c),link('brand-whatsapp',wa?'https://wa.me/'+(wa.length==10?'52'+wa:wa):'','WhatsApp a '+c));cd.appendChild(h);
+  os.forEach(o=>{const r=el('div');r.style.cssText='border-top:0.5px solid var(--border);margin-top:8px;padding-top:8px';
+   const top=el('div');top.style.cssText='display:flex;align-items:center;gap:8px';
+   const t=el('div','cn');if(o.seccion)t.appendChild(el('div','t1',o.seccion)).style.fontSize='14px';t.appendChild(el('div','meta',o.numero));
+   const sub=el('div');sub.style.cssText='display:flex;align-items:center;gap:6px;white-space:nowrap';
+   const sh=el('button',null,(openN==o.numero?'Ocultar':'Ver')+' '+o.items.length+' productos');sh.style.cssText='border:none;background:transparent;padding:0;height:26px;font-size:12px;color:var(--text-accent);white-space:nowrap';sh.onclick=()=>{openN=openN==o.numero?null:o.numero;render()};sub.appendChild(sh);
+   if(o.estado=='nuevo')sub.appendChild(el('span','ed','· sin preparar'));t.appendChild(sub);
+   const g=el('button','go'+(o.estado=='entregado'?' done':''),o.estado=='entregado'?'Entregado ✓':'Entregado');
+   g.onclick=()=>{if(o.estado=='entregado'&&!confirm('¿Quitar la marca de entregado?'))return;act('staff.status',{numero:o.numero,estado:o.estado=='entregado'?'preparado':'entregado'})};
+   top.append(t,g);r.appendChild(top);
+   if(openN==o.numero){const box=el('div');box.style.marginTop='4px';lines(o,box,false);r.appendChild(box)}
+   cd.appendChild(r)});
+  s.appendChild(cd)});
+}
+const shift=n=>{const d=parseDate(day);d.setDate(d.getDate()+n);day=isoDate(d);openN=null;S().innerHTML='<div class="center meta">Cargando…</div>';load()};
+document.getElementById('dprev').onclick=()=>shift(-1);document.getElementById('dnext').onclick=()=>shift(1);
+if(!KEY)fail('Falta la clave de acceso en el enlace.');else{load();setInterval(()=>{if(!busy&&!document.hidden)load()},60000)}
+</script>
+</body>
+</html>

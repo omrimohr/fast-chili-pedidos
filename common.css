@@ -1,0 +1,42 @@
+:root{
+--surface-0:#f4f3ef;--surface-1:#fafaf8;--surface-2:#ffffff;--surface-popover:#ffffff;
+--text-primary:#1f1f1d;--text-secondary:#6b6a66;--text-accent:#185fa5;--text-success:#2f5d0e;--text-warning:#854f0b;--text-danger:#a32d2d;
+--bg-neutral:#efeee9;--bg-accent:#e6f1fb;--bg-success:#edf5e3;--bg-warning:#faeeda;--bg-danger:#fcebeb;
+--border:rgba(0,0,0,.09);--border-strong:rgba(0,0,0,.18);--border-stronger:rgba(0,0,0,.35);
+--fill-primary:#1f1f1d;--on-primary:#ffffff;--fill-danger:#e24b4a;--on-danger:#ffffff;
+--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+--surface-0:#141413;--surface-1:#1c1c1b;--surface-2:#232322;--surface-popover:#2e2e2c;
+--text-primary:#ececea;--text-secondary:#a3a29d;--text-accent:#85b7eb;--text-success:#97c459;--text-warning:#ef9f27;--text-danger:#f09595;
+--bg-neutral:#2c2c2a;--bg-accent:#0c2a47;--bg-success:#1d2e10;--bg-warning:#3a2706;--bg-danger:#3d1616;
+--border:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.16);--border-stronger:rgba(255,255,255,.32);
+--fill-primary:#ececea;--on-primary:#1c1c1b;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--surface-0);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:16px}
+input,textarea{font-family:inherit;font-size:16px;color:var(--text-primary);background:var(--surface-2);border:0.5px solid var(--border-stronger);border-radius:10px;height:42px;padding:0 12px;width:100%}
+textarea{height:auto;padding:10px 12px}
+input:focus,textarea:focus{outline:2px solid var(--text-accent);outline-offset:-1px}
+button{font-family:inherit;cursor:pointer;color:var(--text-primary);background:transparent;border:0.5px solid var(--border-strong);border-radius:10px;font-size:15px;padding:0 14px;height:42px;min-width:0;box-shadow:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.ph{position:relative;background:var(--surface-2);max-width:520px;margin:0 auto;min-height:100vh;padding:12px 12px 40px}
+.hdr{display:flex;align-items:center;gap:10px;margin-bottom:10px;position:sticky;top:0;background:var(--surface-2);padding:6px 0;z-index:5}
+.logo{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--bg-danger);color:var(--text-danger);display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:cover}
+.ib{position:relative;flex:0 0 40px;width:40px;height:40px;padding:0;border-radius:50%;font-size:20px;display:flex;align-items:center;justify-content:center}
+.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--fill-danger);color:var(--on-danger);font-size:12px;line-height:20px;text-align:center;padding:0 4px}
+.meta{font-size:12px;color:var(--text-secondary)}
+.warn{font-size:12px;color:var(--text-warning)}
+.err{font-size:14px;padding:10px 12px;border-radius:10px;background:var(--bg-danger);color:var(--text-danger);margin:8px 0}
+.big{width:100%;height:50px;border:none;border-radius:12px;font-size:15px;background:var(--fill-primary);color:var(--on-primary)}
+.sec2{white-space:nowrap;width:100%;height:42px;border:0.5px solid var(--border-strong);border-radius:10px;font-size:14px}
+.link{width:100%;height:40px;border:none;font-size:14px}
+.rc{background:var(--surface-1);border:0.5px solid var(--border-strong);border-radius:4px;padding:14px;font-family:var(--font-mono);font-size:13px;line-height:1.6}
+.rc .c{text-align:center}.rc .dash{border-top:1px dashed var(--border-stronger);margin:8px 0}
+.rc .l{display:flex;gap:8px}.rc .l span:first-child{min-width:76px;flex:0 0 auto}
+.stamp{display:inline-block;border:2px solid var(--text-success);color:var(--text-success);padding:2px 10px;border-radius:6px;transform:rotate(-6deg);font-size:13px;letter-spacing:1px}
+.center{text-align:center;padding:44px 0}
+@keyframes wig{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg) translateY(-3px)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:no-preference){.wig{animation:wig .7s ease-in-out infinite;display:inline-block}.pop{animation:pop .35s ease-out}}

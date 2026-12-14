@@ -1,0 +1,15 @@
+@font-face{font-family:"tabler-icons";font-style:normal;font-weight:400;font-display:block;src:url("ti0.woff2") format("woff2");unicode-range:U+EF15}
+@font-face{font-family:"tabler-icons";font-style:normal;font-weight:400;font-display:block;src:url("ti1.woff2") format("woff2");unicode-range:U+EDFD,U+EB25,U+EB55,U+EB0B,U+EA67,U+EA61,U+EA60,U+EA19,U+EA5E,U+EC74,U+EAE8}
+.ti{font-family:"tabler-icons"!important;font-style:normal;font-weight:normal;font-variant:normal;text-transform:none;line-height:1;-webkit-font-smoothing:antialiased}
+.ti-pepper:before{content:"\ef15"}
+.ti-receipt:before{content:"\edfd"}
+.ti-shopping-cart:before{content:"\eb25"}
+.ti-x:before{content:"\eb55"}
+.ti-plus:before{content:"\eb0b"}
+.ti-circle-check:before{content:"\ea67"}
+.ti-chevron-right:before{content:"\ea61"}
+.ti-chevron-left:before{content:"\ea60"}
+.ti-arrow-left:before{content:"\ea19"}
+.ti-check:before{content:"\ea5e"}
+.ti-brand-whatsapp:before{content:"\ec74"}
+.ti-map-pin:before{content:"\eae8"}
