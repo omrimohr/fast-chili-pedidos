@@ -42,6 +42,15 @@ a.ib.off{opacity:.35;pointer-events:none}
 .note{font-size:13px;padding:6px 8px;border-radius:8px;background:var(--bg-neutral);margin-top:6px}
 .datebar{display:flex;align-items:center;gap:6px}
 .datebar button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px;display:flex;align-items:center;justify-content:center}
+.ph button.tg,button.tg{flex:0 0 auto;height:30px;padding:0 10px;border-radius:15px;font-size:12px;border:0.5px solid var(--border-strong);color:var(--text-secondary)}
+button.tg.on{background:var(--bg-success);color:var(--text-success);border-color:transparent}
+.act{display:flex;gap:6px;margin-top:8px}
+.act button{flex:1;height:38px;padding:0 6px;border-radius:10px;font-size:13px;white-space:nowrap}
+.fl{font-size:12px;color:var(--text-secondary);margin:10px 0 3px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;height:38px;font-size:14px;padding:0}
+.seg button.sel{border:2px solid var(--fill-primary)}
+.off .t1{color:var(--text-secondary)}
 </style>
 </head>
 <body>
@@ -57,7 +66,7 @@ a.ib.off{opacity:.35;pointer-events:none}
 <script src="api.js"></script>
 <script>
 const KEY=qs('k');
-let day=qs('d')||tomorrow(),role='',O=[],bought={},CATS={},CL={},tab='ped',openN=null,busy=false;
+let day=qs('d')||tomorrow(),role='',O=[],bought={},CATS={},CL={},tab='ped',openN=null,busy=false,CLIS=null,cliForm=null,cliMsg='';
 const S=()=>document.getElementById('scr');
 const label=o=>o.cliente+(o.seccion?' · '+o.seccion:'');
 const PL={nuevo:'Nuevo',preparado:'Preparado',entregado:'Entregado'};
@@ -74,8 +83,44 @@ function render(){
  (role=='reparto'?drv:emi)();
 }
 function emi(){const s=S();s.innerHTML='';const T=el('div','tabs');const k=O.filter(o=>o.estado=='nuevo').length;
- [['ped','Pedidos'+(k?' ('+k+' nuevos)':'')],['com','Compras']].forEach(([id,t])=>{const b=el('button',id==tab?'sel':'',t);b.onclick=()=>{tab=id;openN=null;render()};T.appendChild(b)});s.appendChild(T);
- const o=O.find(x=>x.numero==openN);(tab=='ped'?(o?()=>detail(s,o):()=>pedidos(s)):()=>compras(s))()}
+ [['ped','Pedidos'+(k?' ('+k+')':'')],['com','Compras'],['cli','Clientes']].forEach(([id,t])=>{const b=el('button',id==tab?'sel':'',t);b.onclick=()=>{tab=id;openN=null;render()};T.appendChild(b)});s.appendChild(T);
+ const o=O.find(x=>x.numero==openN);(tab=='ped'?(o?()=>detail(s,o):()=>pedidos(s)):tab=='com'?()=>compras(s):()=>clientes(s))()}
+const linkOf=c=>new URL('pedido.html?c='+c.token,location.href).href;
+async function loadClients(){try{CLIS=(await api('staff.clients',{key:KEY})).clients}catch(e){cliMsg='No se pudo cargar: '+e.message;CLIS=[]}render()}
+async function saveClient(data){if(busy)return null;busy=true;try{const r=await api('staff.clientSave',{key:KEY,client:data});CLIS=CLIS.filter(c=>c.id!=r.client.id);CLIS.push(r.client);CLIS.sort((a,b)=>(b.activo-a.activo)||a.nombre.localeCompare(b.nombre,'es'));return r.client}catch(e){throw e}finally{busy=false}}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){const a=el('textarea');a.value=t;document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}a.remove();return ok}}
+function clientes(s){
+ if(cliForm){clientForm(s);return}
+ if(CLIS===null){s.appendChild(el('div','meta','Cargando clientes…'));loadClients();return}
+ const b=el('button','big','+ Nuevo cliente');b.onclick=()=>{cliForm={};cliMsg='';render()};s.appendChild(b);
+ if(cliMsg){const m=el('div','note',cliMsg);m.style.marginTop='8px';s.appendChild(m)}
+ const m0=el('div','meta',CLIS.filter(c=>c.activo).length+' activos · '+CLIS.length+' clientes');m0.style.margin='10px 0 6px';s.appendChild(m0);
+ CLIS.forEach(c=>{const cd=el('div','card'+(c.activo?'':' off'));const h=el('div');h.style.cssText='display:flex;align-items:center;gap:8px';
+  const cn=el('div','cn');cn.style.cursor='pointer';cn.setAttribute('role','button');cn.tabIndex=0;cn.title='Editar';cn.onclick=()=>{cliForm=Object.assign({},c);cliMsg='';render()};
+  cn.appendChild(el('div','t1',c.nombre));cn.appendChild(el('div','meta',[c.secciones.length?c.secciones.join(', '):'Sin secciones',c.factura?'Factura':''].filter(Boolean).join(' · ')));
+  const t=el('button','tg'+(c.activo?' on':''),c.activo?'Activo':'Inactivo');
+  t.onclick=async()=>{try{await saveClient({id:c.id,activo:!c.activo});cliMsg=c.nombre+(!c.activo?' activado':' desactivado: su enlace ya no funciona')}catch(e){cliMsg='No se guardó: '+e.message}render()};
+  h.append(cn,t);cd.appendChild(h);
+  if(c.activo){const a=el('div','act');const cp=el('button');cp.innerHTML='<i class="ti ti-copy" aria-hidden="true"></i> Copiar enlace';
+   cp.onclick=async()=>{cliMsg=(await copyText(linkOf(c)))?'Enlace de '+c.nombre+' copiado':'Copia este enlace: '+linkOf(c);render()};
+   const wa=el('button');wa.innerHTML='<i class="ti ti-brand-whatsapp" aria-hidden="true"></i> Enviar enlace';const num=(c.whatsapp||'').replace(/\D/g,'');if(!num)wa.style.opacity='.45';
+   wa.onclick=()=>{if(!num){cliMsg='Agrega un WhatsApp a '+c.nombre+' para poder enviarlo (toca su nombre)';render();return}
+    const txt='Hola, este es su enlace para hacer pedidos a Fast Chili:\n'+linkOf(c)+'\n\nGuárdelo para pedir cuando quiera.';window.open('https://wa.me/'+(num.length==10?'52'+num:num)+'?text='+encodeURIComponent(txt),'_blank')};
+   a.append(cp,wa);cd.appendChild(a)}
+  s.appendChild(cd)});
+}
+function clientForm(s){const c=cliForm;const isNew=!c.id;
+ const h=el('div');h.style.cssText='display:flex;align-items:center;gap:8px';const bk=el('button','ib');bk.innerHTML='<i class="ti ti-arrow-left" aria-hidden="true"></i>';bk.setAttribute('aria-label','Volver');bk.onclick=()=>{cliForm=null;render()};
+ h.append(bk,el('div','t1',isNew?'Nuevo cliente':'Editar cliente'));s.appendChild(h);
+ const f={};[['nombre','Nombre del negocio','Ej. Taquería El Güero'],['secciones','Secciones (opcional)','Ej. Cocina, Bar'],['whatsapp','WhatsApp','983 123 4567'],['ubicacion','Ubicación (opcional)','Enlace de Google Maps']].forEach(([k,l,p])=>{s.appendChild(el('div','fl',l));const i=el('input');i.placeholder=p;if(k=='whatsapp')i.inputMode='tel';const v=c[k];i.value=Array.isArray(v)?v.join(', '):(v||'');f[k]=i;s.appendChild(i)});
+ s.appendChild(el('div','fl','¿Necesita factura?'));let fac=!!c.factura;const sg=el('div','seg');['No','Sí'].forEach((t,i)=>{const b=el('button',(i==1)==fac?'sel':'',t);b.onclick=()=>{fac=i==1;[...sg.children].forEach(x=>x.className='');b.className='sel'};sg.appendChild(b)});s.appendChild(sg);
+ const er=el('div');er.style.cssText='font-size:13px;color:var(--text-danger);min-height:18px;margin-top:6px';s.appendChild(er);
+ const ok=el('button','big',isNew?'Guardar y crear enlace':'Guardar cambios');
+ ok.onclick=async()=>{const n=f.nombre.value.trim();if(!n){er.textContent='Escribe el nombre del negocio';return}er.textContent='';ok.textContent='Guardando…';
+  const data={nombre:n,secciones:f.secciones.value,whatsapp:f.whatsapp.value,ubicacion:f.ubicacion.value,factura:fac};if(!isNew)data.id=c.id;
+  try{await saveClient(data);cliForm=null;cliMsg=isNew?'Cliente creado. Ya puedes enviarle su enlace.':'Cambios guardados';render()}catch(e){ok.textContent=isNew?'Guardar y crear enlace':'Guardar cambios';er.textContent=e.message}};
+ s.appendChild(ok);
+}
 function pedidos(s){
  if(!O.length){s.appendChild(el('div','meta','Todavía no hay pedidos para este día.'));return}
  const cl=[...new Set(O.map(o=>o.cliente))];

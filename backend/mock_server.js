@@ -68,7 +68,7 @@ function seeded() {
   const { sandbox, ss, call } = api;
   sandbox.setup();
   const set = (tab, obj) => sandbox.append_(tab, obj);
-  const csv = fs.readFileSync(path.join(__dirname, '..', '..', 'seed', 'Productos.csv'), 'utf8').trim().split(/\r?\n/);
+  const csv = fs.readFileSync(path.join(__dirname, 'seed', 'Productos.csv'), 'utf8').trim().split(/\r?\n/);
   const head = csv[0].split(',');
   csv.slice(1).forEach(l => { const v = l.split(','); const o = {}; head.forEach((h, i) => { o[h] = v[i] === undefined ? '' : v[i]; });
     o.unidades = o.unidades; set('Productos', o); });

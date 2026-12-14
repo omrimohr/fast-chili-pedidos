@@ -33,7 +33,9 @@ var ACTIONS = {
   'staff.day': function (r) { return staffDay_(r); },
   'staff.pack': function (r) { return locked_(function () { return staffPack_(r); }); },
   'staff.status': function (r) { return locked_(function () { return staffStatus_(r); }); },
-  'staff.bought': function (r) { return locked_(function () { return staffBought_(r); }); }
+  'staff.bought': function (r) { return locked_(function () { return staffBought_(r); }); },
+  'staff.clients': function (r) { return staffClients_(r); },
+  'staff.clientSave': function (r) { return locked_(function () { return staffClientSave_(r); }); }
 };
 
 // ---------- setup (run once from the editor; idempotent) ----------
@@ -133,6 +135,52 @@ function addSection_(r) {
 }
 
 // ---------- staff actions ----------
+function clientOut_(c) {
+  return { id: String(c.id), nombre: String(c.nombre), token: String(c.token), secciones: list_(c.secciones),
+    whatsapp: String(c.whatsapp || '').replace(/^'/, ''), ubicacion: String(c.ubicacion || ''), factura: isSi_(c.factura), activo: isSi_(c.activo) };
+}
+
+function staffClients_(r) {
+  if (staffAuth_(r.key) !== 'emiliano') throw new Error('Sin permiso');
+  var list = read_('Clientes').rows.filter(function (c) { return String(c.nombre).trim(); }).map(clientOut_);
+  list.sort(function (a, b) { return (b.activo - a.activo) || a.nombre.localeCompare(b.nombre); });
+  return { ok: true, clients: list };
+}
+
+function staffClientSave_(r) {
+  if (staffAuth_(r.key) !== 'emiliano') throw new Error('Sin permiso');
+  var c = r.client || {};
+  var t = read_('Clientes');
+  var cur = c.id ? t.rows.filter(function (x) { return String(x.id) === String(c.id); })[0] : null;
+  if (c.id && !cur) throw new Error('Cliente no encontrado');
+  var obj = {};
+  if (c.nombre !== undefined) {
+    var n = String(c.nombre).trim();
+    if (!n) throw new Error('Escribe el nombre del negocio');
+    var dup = t.rows.some(function (x) { return String(x.nombre).trim().toLowerCase() === n.toLowerCase() && (!cur || x._row !== cur._row); });
+    if (dup) throw new Error('Ya existe un cliente con ese nombre');
+    obj.nombre = n;
+  }
+  if (c.secciones !== undefined) obj.secciones = (Array.isArray(c.secciones) ? c.secciones : list_(c.secciones)).map(function (x) { return String(x).trim(); }).filter(Boolean).join(',');
+  if (c.whatsapp !== undefined) { var w = String(c.whatsapp).replace(/[^0-9+]/g, ''); obj.whatsapp = w ? "'" + w : ''; }
+  if (c.ubicacion !== undefined) obj.ubicacion = String(c.ubicacion).trim();
+  if (c.factura !== undefined) obj.factura = yn_(!!c.factura);
+  if (c.activo !== undefined) obj.activo = yn_(!!c.activo);
+  if (cur) {
+    update_('Clientes', cur._row, obj);
+  } else {
+    if (!obj.nombre) throw new Error('Escribe el nombre del negocio');
+    var max = 0;
+    t.rows.forEach(function (x) { var m = /^C(\d+)$/.exec(String(x.id)); if (m) max = Math.max(max, +m[1]); });
+    obj.id = 'C' + ('00' + (max + 1)).slice(-3);
+    obj.token = rnd_(12);
+    if (obj.activo === undefined) obj.activo = 'SI';
+    if (obj.factura === undefined) obj.factura = 'NO';
+    append_('Clientes', obj);
+  }
+  var saved = read_('Clientes').rows.filter(function (x) { return String(x.id) === String(cur ? cur.id : obj.id); })[0];
+  return { ok: true, client: clientOut_(saved) };
+}
 function staffDay_(r) {
   var role = staffAuth_(r.key);
   var entrega = String(r.entrega || '');
