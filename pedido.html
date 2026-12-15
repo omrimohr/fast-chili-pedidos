@@ -128,13 +128,11 @@ function cartView(){
    i.onkeydown=e=>{if(e.key=='Enter'||e.keyCode==13){e.preventDefault();ok.onclick()}};tw.append(i,ok);i.focus()};tw.appendChild(a)};
  drawTags();
  s.appendChild(el('div','sec','Fecha de entrega'));
- const tm=tomorrow();if(!del)del=editing?editing.entrega:tm;
- const dd=el('div');dd.style.cssText='display:flex;gap:6px';
- const bT=el('button','sec2','Mañana, '+nice(tm).split(' ').slice(0,2).join(' '));const bO=el('button','sec2',del!=tm?nice(del):'Otro día');
- const dI=el('input');dI.type='date';dI.min=tm;dI.style.cssText='position:absolute;opacity:0;pointer-events:none;width:1px;height:1px';
- const mark=()=>{bT.style.border=del==tm?'2px solid var(--fill-primary)':'';bO.style.border=del!=tm?'2px solid var(--fill-primary)':'';bO.textContent=del!=tm?nice(del):'Otro día'};
- bT.style.flex=bO.style.flex='1';bT.onclick=()=>{del=tm;mark()};bO.onclick=()=>{dI.value=del;if(dI.showPicker)dI.showPicker();else dI.click()};dI.onchange=()=>{if(dI.value&&dI.value>=tm){del=dI.value;mark()}};
- dd.append(bT,bO,dI);s.appendChild(dd);mark();
+ const tm=tomorrow(),t0=today();if(!del)del=editing?editing.entrega:tm;
+ const arr=el('div');arr.style.cssText='font-size:14px;margin-top:6px';
+ const arrive=()=>{arr.textContent='Llega: '+(del==t0?'hoy, ':del==tm?'mañana, ':'')+nice(del)};
+ const drawDays=()=>{const old=dw.firstChild;const nw=dayRow(del,iso=>MESES[parseDate(iso).getMonth()],iso=>{del=iso;drawDays();arrive()});if(old)dw.replaceChild(nw,old);else dw.appendChild(nw)};
+ const dw=el('div');s.appendChild(dw);s.appendChild(arr);drawDays();arrive();
  const ta=el('textarea');ta.rows=2;ta.value=note;ta.placeholder='Comentarios';ta.style.marginTop='10px';ta.oninput=()=>note=ta.value;s.appendChild(ta);
  const er=el('div','err');er.style.display='none';s.appendChild(er);
  const ok=el('button','big',editing?'Guardar cambios':'Confirmar pedido');ok.style.marginTop='10px';ok.onclick=()=>send(er);s.appendChild(ok);

@@ -41,7 +41,6 @@ a.ib.off{opacity:.35;pointer-events:none}
 .bar div{height:100%;background:var(--text-success)}
 .note{font-size:13px;padding:6px 8px;border-radius:8px;background:var(--bg-neutral);margin-top:6px}
 .datebar{display:flex;align-items:center;gap:6px}
-.datebar button{width:32px;height:32px;padding:0;border-radius:50%;font-size:16px;display:flex;align-items:center;justify-content:center}
 .ph button.tg,button.tg{flex:0 0 auto;height:30px;padding:0 10px;border-radius:15px;font-size:12px;border:0.5px solid var(--border-strong);color:var(--text-secondary)}
 button.tg.on{background:var(--bg-success);color:var(--text-success);border-color:transparent}
 .act{display:flex;gap:6px;margin-top:8px}
@@ -59,21 +58,21 @@ button.tg.on{background:var(--bg-success);color:var(--text-success);border-color
   <div class="logo"><i class="ti ti-pepper" aria-hidden="true"></i></div>
   <div style="flex:1;min-width:0"><div style="font-weight:500;font-size:15px" id="who">Fast Chili</div>
    <div class="datebar"><span class="meta" id="dlabel"></span></div></div>
-  <div class="datebar"><button id="dprev" aria-label="Día anterior"><i class="ti ti-chevron-left" aria-hidden="true"></i></button><button id="dnext" aria-label="Día siguiente"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
  </div>
+ <div id="dayrow" style="margin-bottom:10px"></div>
  <div id="scr"><div class="center meta">Cargando…</div></div>
 </div>
 <script src="api.js"></script>
 <script>
 const KEY=qs('k');
-let day=qs('d')||tomorrow(),role='',O=[],bought={},CATS={},CL={},tab='ped',openN=null,busy=false,CLIS=null,cliForm=null,cliMsg='',cliFresh=false;
+let COUNTS={},day=qs('d')||tomorrow(),role='',O=[],bought={},CATS={},CL={},tab='ped',openN=null,busy=false,CLIS=null,cliForm=null,cliMsg='',cliFresh=false;
 const S=()=>document.getElementById('scr');
 const label=o=>o.cliente+(o.seccion?' · '+o.seccion:'');
 const PL={nuevo:'Nuevo',preparado:'Preparado',entregado:'Entregado'};
 const pill=st=>el('span','pill p-'+st,PL[st]);
 function fail(m){const s=S();s.innerHTML='';s.appendChild(el('div','err',m))}
 const DKEY=d=>'fc_day_'+KEY+'_'+d;
-function applyDay(r){role=r.role;O=r.orders;bought=r.bought||{};CATS=r.categories||{};CL=r.clients||{}}
+function applyDay(r){if(r.counts)COUNTS=r.counts;role=r.role;O=r.orders;bought=r.bought||{};CATS=r.categories||{};CL=r.clients||{}}
 function saveDay(d,r){lset(DKEY(d),r);try{const ks=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('fc_day_'+KEY+'_'))ks.push(k)}ks.sort().slice(0,-10).forEach(k=>localStorage.removeItem(k))}catch(e){}}
 let shownDay='';
 function showCached(){const c=lget(DKEY(day));if(c&&c.orders&&c.role){applyDay(c);shownDay=day;render();return true}return false}
@@ -86,7 +85,8 @@ async function load(){
 async function act(action,data){if(busy)return;busy=true;try{const r=await api(action,Object.assign({key:KEY},data));if(r.order){O=O.map(o=>o.numero==r.order.numero?r.order:o)}}catch(e){alert('No se guardó: '+e.message)}busy=false;render()}
 function render(){
  document.getElementById('who').textContent='Fast Chili · '+(role=='reparto'?'Reparto':'Emiliano');
- document.getElementById('dlabel').textContent='Entrega: '+nice(day)+(day==tomorrow()?' (mañana)':'');
+ document.getElementById('dlabel').textContent='Entrega: '+nice(day)+' · '+O.length+(O.length==1?' pedido':' pedidos');
+ drawDays();
  (role=='reparto'?drv:emi)();
 }
 function emi(){const s=S();s.innerHTML='';const T=el('div','tabs');const k=O.filter(o=>o.estado=='nuevo').length;
@@ -193,8 +193,9 @@ function drv(){const s=S();s.innerHTML='';
    cd.appendChild(r)});
   s.appendChild(cd)});
 }
-const shift=n=>{const d=parseDate(day);d.setDate(d.getDate()+n);day=isoDate(d);openN=null;if(!lget(DKEY(day)))S().innerHTML='<div class="center meta">Cargando…</div>';load()};
-document.getElementById('dprev').onclick=()=>shift(-1);document.getElementById('dnext').onclick=()=>shift(1);
+function drawDays(){const box=document.getElementById('dayrow');const sig=day+'|'+shownDay+'|'+JSON.stringify(COUNTS)+'|'+O.length;if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+ const nw=dayRow(day,iso=>{const n=iso==shownDay?O.length:COUNTS[iso];return n?n+' ped.':'—'},pick);box.innerHTML='';box.appendChild(nw)}
+function pick(iso){if(iso==day)return;day=iso;openN=null;document.getElementById('dlabel').textContent='Entrega: '+nice(day);if(!lget(DKEY(day)))S().innerHTML='<div class="center meta">Cargando…</div>';drawDays();load()}
 if(!KEY)fail('Falta la clave de acceso en el enlace.');else{load();setInterval(()=>{if(!busy&&!document.hidden)load()},60000)}
 </script>
 </body>

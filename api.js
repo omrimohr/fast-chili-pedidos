@@ -20,6 +20,22 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 function parseDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function nice(s) { const d = parseDate(s); return DIAS[d.getDay()] + ' ' + d.getDate() + ' ' + MESES[d.getMonth()]; }
 function tomorrow() { const d = new Date(); d.setDate(d.getDate() + 1); return isoDate(d); }
+function today() { return isoDate(new Date()); }
+function addDays(iso, n) { const d = parseDate(iso); d.setDate(d.getDate() + n); return isoDate(d); }
+// Day row: 8 buttons today..today+7 (plus `sel` itself if outside). `sub(iso)` gives line 3; onPick(iso) on tap.
+function dayRow(sel, sub, onPick) {
+  const t0 = today(), tm = tomorrow(), box = el('div', 'days');
+  const list = Array.from({ length: 8 }, (_, i) => addDays(t0, i));
+  if (sel && !list.includes(sel)) { list.push(sel); list.sort(); }
+  list.forEach(iso => {
+    const d = parseDate(iso), b = el('button', iso === sel ? 'sel' : '');
+    b.type = 'button'; b.setAttribute('aria-pressed', iso === sel);
+    b.append(el('span', 'd1', iso === t0 ? 'Hoy' : iso === tm ? 'Mañana' : DIAS[d.getDay()]), el('span', 'd2', String(d.getDate())), el('span', 'd3', sub(iso)));
+    b.onclick = () => onPick(iso); box.appendChild(b);
+  });
+  const sb = box.querySelector('.sel'); if (sb) setTimeout(() => { try { box.scrollLeft = Math.max(0, sb.offsetLeft - (box.clientWidth - sb.offsetWidth) / 2); } catch (e) {} }, 0);
+  return box;
+}
 function niceTs(ts) { if (!ts) return ''; const [d, t] = ts.split(' '); const [y, m, dd] = d.split('-'); return dd + '/' + m + '/' + y + ' ' + (t || ''); }
 const UNITS = { kg: ['kg', 'kg', 0.5, 'Kilos'], pza: ['pza', 'pzas', 1, 'Piezas'], manojo: ['manojo', 'manojos', 1, 'Manojos'], domo: ['domo', 'domos', 1, 'Domos'], costal: ['costal', 'costales', 1, 'Costales'], caja: ['caja', 'cajas', 1, 'Cajas'], lata: ['lata', 'latas', 1, 'Latas'], bote: ['bote', 'botes', 1, 'Botes'], bolsa: ['bolsa', 'bolsas', 1, 'Bolsas'], lt: ['lt', 'lts', 1, 'Litros'], paquete: ['paq', 'paqs', 1, 'Paquetes'],
   g: ['g', 'g', 100, 'Gramos'], ml: ['ml', 'ml', 100, 'Mililitros'] };

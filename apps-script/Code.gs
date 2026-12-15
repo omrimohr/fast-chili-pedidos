@@ -66,6 +66,7 @@ function setup() {
 // ---------- client actions ----------
 function clientInit_(r) {
   var c = clientAuth_(r.token);
+  ensureChicas_();
   var cat = catalog_();
   var visible = {};
   var products = cat.p.map(function (a) {
@@ -100,6 +101,22 @@ function smallUnits_(units, chicas) {
   if (units.indexOf('kg') >= 0 && out.indexOf('g') < 0) out.push('g');
   if ((units.indexOf('lt') >= 0 || units.indexOf('l') >= 0) && out.indexOf('ml') < 0) out.push('ml');
   return out;
+}
+
+// Make sure the Productos tab has the unidades_chicas header (no need to run setup). The "already checked" flag is
+// cached for 6 h, so normal requests only pay one cache read; the header is appended (under the lock) only when missing.
+function ensureChicas_() {
+  var cache = CacheService.getScriptCache();
+  try { if (cache.get('hdr:chicas')) return; } catch (e) { /* ignore */ }
+  if (sheet_('Productos').headers.indexOf('unidades_chicas') < 0) {
+    locked_(function () {
+      var s = sheet_('Productos').sheet;
+      var have = s.getLastColumn() ? s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(String) : [];
+      if (have.indexOf('unidades_chicas') < 0) s.getRange(1, have.length + 1).setValue('unidades_chicas');
+      delete SHEETS_.Productos; delete MEMO_.Productos;
+    });
+  }
+  try { cache.put('hdr:chicas', '1', 21600); } catch (e) { /* ignore */ }
 }
 
 function catalogKey_() { // changes when the owner bumps Config CATALOG_VER or adds/removes product rows
@@ -242,6 +259,10 @@ function staffDay_(r) {
   var role = staffAuth_(r.key);
   var entrega = String(r.entrega || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw new Error('Fecha inválida');
+  ensureChicas_();
+  var counts = {}, t0 = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd').split('-'), i;
+  for (i = 0; i < 8; i++) counts[new Date(Date.UTC(+t0[0], +t0[1] - 1, +t0[2] + i)).toISOString().slice(0, 10)] = 0;
+  read_('Pedidos').rows.forEach(function (p) { if (counts[p.entrega] !== undefined) counts[p.entrega]++; });
   var orders = withItems_(read_('Pedidos').rows.filter(function (p) { return p.entrega === entrega; })
     .sort(function (a, b) { return a.numero < b.numero ? -1 : 1; }));
   var bought = {};
@@ -253,7 +274,7 @@ function staffDay_(r) {
   });
   var cats = {}, all = catalog_().c;
   orders.forEach(function (o) { o.items.forEach(function (it) { if (it.producto_id && all[it.producto_id] !== undefined) cats[it.producto_id] = all[it.producto_id]; }); });
-  return { ok: true, role: role, orders: orders, bought: bought, clients: clients, categories: cats };
+  return { ok: true, role: role, orders: orders, bought: bought, clients: clients, categories: cats, counts: counts };
 }
 
 function staffPack_(r) {

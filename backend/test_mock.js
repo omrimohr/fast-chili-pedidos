@@ -155,5 +155,28 @@ const { startServer, tomorrow } = require('./mock_server.js');
     assert.deepEqual(day.orders.find(o => o.numero === a.order.numero).items.map(x => x.cantidad), [5, 6]);
     const ls = api.ss.getSheetByName('Lineas').d.filter(r => r[0] === a.order.numero); assert.equal(ls.length, 2);
   });
+  await t('staff.day counts today..today+7', async () => {
+    const r = await call({ action: 'staff.day', key: S, entrega: E });
+    const ks = Object.keys(r.counts); assert.equal(ks.length, 8);
+    assert.ok(ks.includes(E)); assert.equal(r.counts[E], r.orders.length);
+    assert.ok(ks.every((k, i) => i == 0 || k > ks[i - 1]));
+    const far = await call({ action: 'staff.day', key: S, entrega: '2030-01-01' });
+    assert.equal(far.counts[E], r.orders.length); assert.equal(far.orders.length, 0);
+    await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: ks[7], nota: 'x', items: [] } });
+    assert.equal((await call({ action: 'staff.day', key: S, entrega: E })).counts[ks[7]], 1);
+  });
+  await t('unidades_chicas header auto-added when missing', async () => {
+    const sh = api.ss.getSheetByName('Productos'); const i = sh.d[0].indexOf('unidades_chicas'); assert.ok(i >= 0);
+    sh.d.forEach(row => row.splice(i, 1)); // simulate an old sheet without the column
+    api.cache.remove('hdr:chicas');
+    const r = await call({ action: 'staff.day', key: S, entrega: E }); assert.ok(r.ok, r.error);
+    assert.ok(sh.d[0].includes('unidades_chicas'), 'header added');
+    const len = sh.d[0].length;
+    await call({ action: 'client.init', token: A }); await call({ action: 'staff.day', key: S, entrega: E });
+    assert.equal(sh.d[0].length, len, 'not added twice');
+    // client.init path
+    sh.d.forEach(row => row.pop()); api.cache.remove('hdr:chicas');
+    assert.ok((await call({ action: 'client.init', token: A })).ok); assert.ok(sh.d[0].includes('unidades_chicas'));
+  });
   console.log(`${n} passed`); srv.close();
 })();
