@@ -7,7 +7,7 @@ Dates: `YYYY-MM-DD`. Timestamps: `YYYY-MM-DD HH:mm` in America/Cancun.
 
 ## Sheet tabs (row 1 = headers, exact names)
 
-- **Productos**: id, nombre, categoria, unidades (comma list, first = default, e.g. `kg,pza`), marca, presentacion, visible (SI/NO), precio_lista, revisar
+- **Productos**: id, nombre, categoria, unidades (comma list, first = default, e.g. `kg,pza`), marca, presentacion, visible (SI/NO), precio_lista, revisar, unidades_chicas (blank/SI = also offer `g` for kg and `ml` for lt/l; NO = don't)
 - **Clientes**: id, nombre, token, secciones (comma list), whatsapp, factura (SI/NO), ubicacion (maps link), activo (SI/NO)
 - **Pedidos**: numero, cliente_id, cliente, seccion, creado, editado, entrega, estado (nuevo|preparado|entregado), nota, entregado_en
 - **Lineas**: numero, idx, producto_id (blank if new), nombre, unidad, cantidad, nuevo (SI/NO), empacado (SI/NO)
@@ -27,6 +27,7 @@ Dates: `YYYY-MM-DD`. Timestamps: `YYYY-MM-DD HH:mm` in America/Cancun.
   - no numero → new number (PREFIJO + NEXT_NUM zero-padded to 4; increment under LockService)
   - with numero → must belong to client and estado != entregado; replaces lines, sets editado; resets empacado.
   - validates: ≥1 item or nota; cantidad > 0.
+- Notes: `client.init` products have `g`/`ml` appended server-side (unless unidades_chicas=NO). The visible-products list is cached 10 min in CacheService; add a product row or change Config `CATALOG_VER` to refresh at once. `client.submit` accepts a `seccion` not yet in the client's list and adds it (response also has `secciones`).
 - `{action:"client.addSection", token, seccion}` → `{secciones:[]}`
 
 ## Staff actions (auth: `key` = STAFF_KEY (role emiliano) or DRIVER_KEY (role reparto))

@@ -1,0 +1,13 @@
+# Pings the Apps Script web app (doGet) every 5 minutes so it stays warm (avoids cold-start delays).
+# Scheduled workflows only run from the default branch.
+name: Keep warm
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s -L --max-time 60 "https://script.google.com/macros/s/AKfycbxxVmnWCVx_DQtbkZm396zpRVBBGUSURUfjZkeiEktI_8UZ5dFRrxkJULFJzeU-IPjj/exec" > /dev/null

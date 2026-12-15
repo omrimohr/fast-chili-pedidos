@@ -36,6 +36,7 @@ class Sheet {
   getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
   appendRow(arr) { this.d.push(arr.slice()); }
   deleteRow(i) { this.d.splice(i - 1, 1); }
+  deleteRows(i, n) { this.d.splice(i - 1, n); }
 }
 function makeSS() {
   const sheets = {};
@@ -46,11 +47,20 @@ function makeSS() {
 function createApi() {
   const ss = makeSS();
   let locked = false;
+  // CacheService stub: 100KB per value, TTL honoured, call counters for tests
+  const store = new Map();
+  const cache = { stats: { get: 0, put: 0 },
+    get(k) { this.stats.get++; const e = store.get(k); if (!e || e.exp < Date.now()) return null; return e.v; },
+    getAll(ks) { const o = {}; ks.forEach(k => { const v = this.get(k); if (v !== null) o[k] = v; }); return o; },
+    put(k, v, ttl) { if (String(v).length > 100000) throw new Error('Argument too large'); this.stats.put++; store.set(k, { v: String(v), exp: Date.now() + (ttl || 600) * 1000 }); },
+    putAll(o, ttl) { Object.keys(o).forEach(k => this.put(k, o[k], ttl)); },
+    remove(k) { store.delete(k); }, _store: store };
   const sandbox = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
     LockService: { getScriptLock: () => ({
       waitLock() { if (locked) throw new Error('timeout'); locked = true; }, releaseLock() { locked = false; } }) },
     Utilities: { formatDate: fmt },
+    CacheService: { getScriptCache: () => cache },
     ContentService: { MimeType: { JSON: 'json' },
       createTextOutput: s => ({ s, setMimeType() { return this; }, getContent() { return this.s; } }) },
     Math, JSON, Date, Number, String, Object, Array, Error, RegExp,
@@ -58,7 +68,7 @@ function createApi() {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../apps-script/Code.gs'), 'utf8'), sandbox, { filename: 'Code.gs' });
   const call = req => JSON.parse(sandbox.doPost({ postData: { contents: typeof req === 'string' ? req : JSON.stringify(req) } }).getContent());
-  return { sandbox, ss, call };
+  return { sandbox, ss, call, cache };
 }
 
 function tomorrow() { const t = new Date(Date.now() + 86400000); const p = parts(t); return `${p.year}-${p.month}-${p.day}`; }

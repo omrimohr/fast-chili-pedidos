@@ -1,7 +1,7 @@
 /** Fast Chili Pedidos - Google Apps Script backend. Contract: app/API.md */
 var TZ = 'America/Cancun';
 var TABS = {
-  Productos: ['id', 'nombre', 'categoria', 'unidades', 'marca', 'presentacion', 'visible', 'precio_lista', 'revisar'],
+  Productos: ['id', 'nombre', 'categoria', 'unidades', 'marca', 'presentacion', 'visible', 'precio_lista', 'revisar', 'unidades_chicas'],
   Clientes: ['id', 'nombre', 'token', 'secciones', 'whatsapp', 'factura', 'ubicacion', 'activo'],
   Pedidos: ['numero', 'cliente_id', 'cliente', 'seccion', 'creado', 'editado', 'entrega', 'estado', 'nota', 'entregado_en'],
   Lineas: ['numero', 'idx', 'producto_id', 'nombre', 'unidad', 'cantidad', 'nuevo', 'empacado'],
@@ -11,9 +11,10 @@ var TABS = {
 var ESTADOS = ['nuevo', 'preparado', 'entregado'];
 
 // ---------- entry points ----------
-function doGet() { return json_({ ok: true, msg: 'Fast Chili API' }); }
+function doGet() { MEMO_ = {}; SHEETS_ = {}; return json_({ ok: true, msg: 'Fast Chili API' }); }
 
 function doPost(e) {
+  MEMO_ = {}; SHEETS_ = {};
   try {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '');
     var h = ACTIONS[req.action];
@@ -40,6 +41,7 @@ var ACTIONS = {
 
 // ---------- setup (run once from the editor; idempotent) ----------
 function setup() {
+  MEMO_ = {}; SHEETS_ = {};
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(TABS).forEach(function (name) {
     var s = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -49,6 +51,7 @@ function setup() {
       if (have.indexOf(h) < 0) { s.getRange(1, have.length + 1).setValue(h); have.push(h); }
     });
   });
+  MEMO_ = {}; SHEETS_ = {};
   var defaults = { STAFF_KEY: rnd_(10), DRIVER_KEY: rnd_(10), NEXT_NUM: 1, PREFIJO: 'FC-' };
   var cfg = read_('Config');
   var seen = {};
@@ -63,12 +66,11 @@ function setup() {
 // ---------- client actions ----------
 function clientInit_(r) {
   var c = clientAuth_(r.token);
-  var prods = read_('Productos').rows.filter(function (p) { return isSi_(p.visible); });
+  var cat = catalog_();
   var visible = {};
-  var products = prods.map(function (p) {
-    visible[p.id] = true;
-    return { id: String(p.id), nombre: p.nombre, categoria: p.categoria, unidades: list_(p.unidades),
-      marca: p.marca, presentacion: p.presentacion };
+  var products = cat.p.map(function (a) {
+    visible[a[0]] = true;
+    return { id: a[0], nombre: a[1], categoria: a[2], unidades: list_(a[3]), marca: a[4], presentacion: a[5] };
   });
   var mine = ordersOf_(c.id);
   var mineNums = {}, freq = {}, order = [];
@@ -87,6 +89,51 @@ function clientInit_(r) {
     orders: withItems_(mine.slice(0, 30)) };
 }
 
+// ---------- product catalog (cached) ----------
+// Visible products as compact arrays [id, nombre, categoria, unidades(csv), marca, presentacion], plus the
+// categoria of every product (for staff.day). Smaller units (g, ml) are appended here unless unidades_chicas = NO.
+var CACHE_TTL = 600, CACHE_CHUNK = 80000;
+
+function smallUnits_(units, chicas) {
+  if (String(chicas).trim().toUpperCase() === 'NO') return units;
+  var out = units.slice();
+  if (units.indexOf('kg') >= 0 && out.indexOf('g') < 0) out.push('g');
+  if ((units.indexOf('lt') >= 0 || units.indexOf('l') >= 0) && out.indexOf('ml') < 0) out.push('ml');
+  return out;
+}
+
+function catalogKey_() { // changes when the owner bumps Config CATALOG_VER or adds/removes product rows
+  return 'cat:' + (cfgGet_('CATALOG_VER') || '0') + ':' + sheet_('Productos').sheet.getLastRow();
+}
+
+function catalog_() {
+  var cache = CacheService.getScriptCache(), key = catalogKey_();
+  try {
+    var n = Number(cache.get(key + ':n'));
+    if (n > 0) {
+      var ks = [], i;
+      for (i = 0; i < n; i++) ks.push(key + ':' + i);
+      var got = cache.getAll(ks), txt = '';
+      for (i = 0; i < n; i++) { if (got[ks[i]] === undefined || got[ks[i]] === null) { txt = ''; break; } txt += got[ks[i]]; }
+      if (txt) return JSON.parse(txt);
+    }
+  } catch (e) { /* cache problems must never break the app */ }
+  var cat = { p: [], c: {} };
+  read_('Productos').rows.forEach(function (p) {
+    var id = String(p.id);
+    cat.c[id] = String(p.categoria);
+    if (!isSi_(p.visible)) return;
+    cat.p.push([id, p.nombre, p.categoria, smallUnits_(list_(p.unidades), p.unidades_chicas).join(','), p.marca, p.presentacion]);
+  });
+  try {
+    var txt2 = JSON.stringify(cat), parts = {}, m = 0;
+    for (var o = 0; o < txt2.length; o += CACHE_CHUNK) parts[key + ':' + (m++)] = txt2.substr(o, CACHE_CHUNK);
+    parts[key + ':n'] = String(m);
+    cache.putAll(parts, CACHE_TTL);
+  } catch (e) { /* ignore */ }
+  return cat;
+}
+
 function clientSubmit_(r) {
   var c = clientAuth_(r.token);
   var o = r.order || {};
@@ -94,7 +141,7 @@ function clientSubmit_(r) {
   var entrega = String(o.entrega || '');
   var nota = String(o.nota || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(entrega)) throw new Error('Fecha de entrega inválida');
-  if (seccion && list_(c.secciones).indexOf(seccion) < 0) throw new Error('Sección no válida');
+  if (seccion) seccion = ensureSection_(c, seccion);
   var items = (o.items || []).map(function (it, i) {
     var cant = Number(it.cantidad), nombre = String(it.nombre || '').trim();
     var pid = String(it.producto_id || '');
@@ -120,18 +167,28 @@ function clientSubmit_(r) {
     append_('Pedidos', { numero: numero, cliente_id: c.id, cliente: c.nombre, seccion: seccion, creado: ts,
       editado: '', entrega: entrega, estado: 'nuevo', nota: nota, entregado_en: '' });
   }
-  items.forEach(function (it) { it.numero = numero; append_('Lineas', it); });
-  return { ok: true, order: withItems_([findOrder_(numero)])[0] };
+  items.forEach(function (it) { it.numero = numero; });
+  appendRows_('Lineas', items);
+  return { ok: true, order: withItems_([findOrder_(numero)])[0], secciones: list_(c.secciones) };
+}
+
+// Returns the canonical name of a section, adding it to the client's list if missing.
+function ensureSection_(c, s) {
+  s = String(s || '').trim();
+  if (!s || s.length > 30 || s.indexOf(',') >= 0) throw new Error('Nombre de sección inválido');
+  var secs = list_(c.secciones);
+  var low = s.toLowerCase();
+  for (var i = 0; i < secs.length; i++) if (secs[i].toLowerCase() === low) return secs[i];
+  secs.push(s);
+  c.secciones = secs.join(',');
+  update_('Clientes', c._row, { secciones: c.secciones });
+  return s;
 }
 
 function addSection_(r) {
   var c = clientAuth_(r.token);
-  var s = String(r.seccion || '').trim();
-  if (!s || s.length > 30 || s.indexOf(',') >= 0) throw new Error('Nombre de sección inválido');
-  var secs = list_(c.secciones);
-  var dup = secs.some(function (x) { return x.toLowerCase() === s.toLowerCase(); });
-  if (!dup) { secs.push(s); update_('Clientes', c._row, { secciones: secs.join(',') }); }
-  return { ok: true, secciones: secs };
+  ensureSection_(c, r.seccion);
+  return { ok: true, secciones: list_(c.secciones) };
 }
 
 // ---------- staff actions ----------
@@ -194,9 +251,8 @@ function staffDay_(r) {
   read_('Clientes').rows.forEach(function (c) {
     if (ids[c.id]) clients[c.id] = { whatsapp: String(c.whatsapp), ubicacion: String(c.ubicacion) };
   });
-  var cats = {}, used = {};
-  orders.forEach(function (o) { o.items.forEach(function (it) { if (it.producto_id) used[it.producto_id] = true; }); });
-  read_('Productos').rows.forEach(function (p) { if (used[String(p.id)]) cats[String(p.id)] = String(p.categoria); });
+  var cats = {}, all = catalog_().c;
+  orders.forEach(function (o) { o.items.forEach(function (it) { if (it.producto_id && all[it.producto_id] !== undefined) cats[it.producto_id] = all[it.producto_id]; }); });
   return { ok: true, role: role, orders: orders, bought: bought, clients: clients, categories: cats };
 }
 
@@ -266,26 +322,43 @@ function withItems_(pedidos) {
   });
 }
 
-function deleteLines_(numero) {
-  var t = read_('Lineas');
-  t.rows.filter(function (l) { return l.numero === numero; }).reverse()
-    .forEach(function (l) { t.sheet.deleteRow(l._row); });
+function deleteLines_(numero) { // delete in contiguous runs (an order's lines are normally one block)
+  var t = read_('Lineas'), runs = [];
+  t.rows.forEach(function (l) {
+    if (l.numero !== numero) return;
+    var last = runs[runs.length - 1];
+    if (last && last[0] + last[1] === l._row) last[1]++; else runs.push([l._row, 1]);
+  });
+  for (var i = runs.length - 1; i >= 0; i--) t.sheet.deleteRows(runs[i][0], runs[i][1]);
+  if (runs.length) delete MEMO_['Lineas'];
 }
 
 // ---------- sheet helpers (columns found by header name) ----------
+var MEMO_ = {};   // per-request cache of tab reads (globals reset on every Apps Script execution)
+var SHEETS_ = {}; // per-request sheet handles + headers
+
+function sheet_(name) {
+  var o = SHEETS_[name];
+  if (!o) {
+    var s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+    if (!s) throw new Error('Falta la hoja ' + name + ' (ejecuta setup)');
+    o = SHEETS_[name] = { sheet: s, headers: s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(String) };
+  }
+  return o;
+}
+
 function read_(name) {
-  var s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
-  if (!s) throw new Error('Falta la hoja ' + name + ' (ejecuta setup)');
-  var h = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(String);
+  if (MEMO_[name]) return MEMO_[name];
+  var o = sheet_(name), s = o.sheet, h = o.headers;
   var n = s.getLastRow(), rows = [];
   if (n > 1) {
     s.getRange(2, 1, n - 1, h.length).getValues().forEach(function (v, i) {
-      var o = { _row: i + 2 };
-      h.forEach(function (k, j) { o[k] = cell_(v[j]); });
-      rows.push(o);
+      var r = { _row: i + 2 };
+      h.forEach(function (k, j) { r[k] = cell_(v[j]); });
+      rows.push(r);
     });
   }
-  return { sheet: s, headers: h, rows: rows };
+  return (MEMO_[name] = { sheet: s, headers: h, rows: rows });
 }
 
 function cell_(v) { // Sheets may turn "2026-12-14" text into a Date; bring it back to text
@@ -296,17 +369,33 @@ function cell_(v) { // Sheets may turn "2026-12-14" text into a Date; bring it b
   return v === null || v === undefined ? '' : v;
 }
 
-function append_(name, obj) {
-  var t = read_(name);
-  t.sheet.appendRow(t.headers.map(function (k) { return obj[k] === undefined ? '' : obj[k]; }));
+function append_(name, obj) { appendRows_(name, [obj]); }
+
+// Writes all rows with ONE setValues call; keeps the memoized read (if any) in sync.
+function appendRows_(name, objs) {
+  if (!objs.length) return;
+  var o = sheet_(name), h = o.headers, memo = MEMO_[name];
+  var first = o.sheet.getLastRow() + 1;
+  o.sheet.getRange(first, 1, objs.length, h.length).setValues(objs.map(function (obj) {
+    return h.map(function (k) { return obj[k] === undefined ? '' : obj[k]; });
+  }));
+  if (memo) objs.forEach(function (obj, i) {
+    var r = { _row: first + i };
+    h.forEach(function (k) { r[k] = obj[k] === undefined ? '' : cell_(obj[k]); });
+    memo.rows.push(r);
+  });
 }
 
 function update_(name, row, obj) {
-  var t = read_(name);
-  var rng = t.sheet.getRange(row, 1, 1, t.headers.length);
+  var o = sheet_(name), h = o.headers;
+  var rng = o.sheet.getRange(row, 1, 1, h.length);
   var cur = rng.getValues()[0];
-  t.headers.forEach(function (k, j) { if (obj[k] !== undefined) cur[j] = obj[k]; });
+  h.forEach(function (k, j) { if (obj[k] !== undefined) cur[j] = obj[k]; });
   rng.setValues([cur]);
+  var memo = MEMO_[name];
+  if (memo) memo.rows.forEach(function (r) {
+    if (r._row === row) h.forEach(function (k, j) { if (obj[k] !== undefined) r[k] = cell_(cur[j]); });
+  });
 }
 
 function cfgGet_(k) {

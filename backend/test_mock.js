@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { startServer, tomorrow } = require('./mock_server.js');
 (async () => {
-  const { srv } = await startServer(0);
+  const { srv, api } = await startServer(0);
   const url = `http://localhost:${srv.address().port}/`;
   const call = async r => (await fetch(url, { method: 'POST', body: JSON.stringify(r) })).json();
   const E = tomorrow(); let n = 0;
@@ -37,12 +37,13 @@ const { startServer, tomorrow } = require('./mock_server.js');
   await t('validation errors', async () => {
     assert.equal((await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: E, items: [] } })).ok, false);
     assert.equal((await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: E, items: [{ producto_id: 'P001', nombre: 'a', unidad: 'kg', cantidad: 0 }] } })).ok, false);
-    assert.equal((await call({ action: 'client.submit', token: A, order: { seccion: 'Zzz', entrega: E, nota: 'x', items: [] } })).ok, false);
+    assert.equal((await call({ action: 'client.submit', token: A, order: { seccion: 'a,b', entrega: E, nota: 'x', items: [] } })).ok, false);
     assert.equal((await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: 'manana', nota: 'x', items: [] } })).ok, false);
   });
   await t('addSection', async () => {
     let r = await call({ action: 'client.addSection', token: A, seccion: 'Terraza' }); assert.deepEqual(r.secciones, ['Cocina', 'Bar', 'Terraza']);
     r = await call({ action: 'client.addSection', token: A, seccion: 'terraza' }); assert.equal(r.secciones.length, 3);
+    assert.equal((await call({ action: 'client.addSection', token: A, seccion: 'x'.repeat(31) })).ok, false);
     assert.equal((await call({ action: 'client.addSection', token: A, seccion: ' ' })).ok, false);
   });
   await t('staff.day', async () => {
@@ -85,6 +86,74 @@ const { startServer, tomorrow } = require('./mock_server.js');
   await t('CORS + bad json', async () => {
     const res = await fetch(url, { method: 'POST', body: '{' }); assert.equal(res.headers.get('access-control-allow-origin'), '*');
     assert.equal((await res.json()).ok, false);
+  });
+  await t('submit with a new section adds it to the client', async () => {
+    let r = await call({ action: 'client.submit', token: 'demo-cristalino', order: { seccion: 'Patio', entrega: E, nota: '', items: [{ producto_id: 'P002', nombre: 'Aceite Vegetal 1 Lt', unidad: 'pza', cantidad: 1 }] } });
+    assert.ok(r.ok, r.error); assert.equal(r.order.seccion, 'Patio'); assert.deepEqual(r.secciones, ['Patio']);
+    assert.deepEqual((await call({ action: 'client.init', token: 'demo-cristalino' })).client.secciones, ['Patio']);
+    r = await call({ action: 'client.submit', token: 'demo-cristalino', order: { seccion: 'patio', entrega: E, nota: '', items: [{ producto_id: 'P002', nombre: 'x', unidad: 'pza', cantidad: 1 }] } });
+    assert.equal(r.order.seccion, 'Patio'); // matches existing name, no duplicate
+    assert.deepEqual((await call({ action: 'client.init', token: 'demo-cristalino' })).client.secciones, ['Patio']);
+  });
+  const add = o => api.sandbox.append_('Productos', Object.assign({ visible: 'SI', categoria: 'Test', marca: '', presentacion: '' }, o));
+  const units = async id => (await call({ action: 'client.init', token: A })).products.find(p => p.id === id).unidades;
+  await t('g / ml appended by default, not when unidades_chicas=NO', async () => {
+    add({ id: 'T1', nombre: 'T kg', unidades: 'kg,pza' });
+    add({ id: 'T2', nombre: 'T kg NO', unidades: 'kg', unidades_chicas: 'NO' });
+    add({ id: 'T3', nombre: 'T lt', unidades: 'lt', unidades_chicas: 'SI' });
+    add({ id: 'T4', nombre: 'T l', unidades: 'l,pza' });
+    add({ id: 'T5', nombre: 'T pza', unidades: 'pza' });
+    add({ id: 'T6', nombre: 'T both NO', unidades: 'kg,lt', unidades_chicas: 'no' });
+    add({ id: 'T7', nombre: 'T both', unidades: 'lt,kg' });
+    assert.deepEqual(await units('T1'), ['kg', 'pza', 'g']);
+    assert.deepEqual(await units('T2'), ['kg']);
+    assert.deepEqual(await units('T3'), ['lt', 'ml']);
+    assert.deepEqual(await units('T4'), ['l', 'pza', 'ml']);
+    assert.deepEqual(await units('T5'), ['pza']);
+    assert.deepEqual(await units('T6'), ['kg', 'lt']);
+    assert.deepEqual(await units('T7'), ['lt', 'kg', 'g', 'ml']);
+    assert.ok(api.sandbox.TABS.Productos.includes('unidades_chicas'));
+    api.sandbox.setup(); // idempotent, header exists
+    const sh = api.ss.getSheetByName('Productos'); assert.ok(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].includes('unidades_chicas'));
+  });
+  await t('setup adds unidades_chicas header to an old Productos tab', async () => {
+    const sh = api.ss.getSheetByName('Productos'); const col = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].indexOf('unidades_chicas') + 1;
+    sh.set(1, col, 'zzz'); api.sandbox.setup();
+    assert.ok(sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].includes('unidades_chicas'));
+  });
+  await t('products cache: hit, version bump, size, chunking', async () => {
+    await call({ action: 'client.init', token: A }); // warm
+    const row = api.ss.getSheetByName('Productos').d.findIndex(r => r[0] === 'P001') + 1;
+    api.sandbox.update_('Productos', row, { nombre: 'CAMBIADO' });
+    let r = await call({ action: 'client.init', token: A });
+    assert.equal(r.products.find(p => p.id === 'P001').nombre, 'Aceite Patrona 20 Lts'); // served from cache
+    api.sandbox.cfgSet_('CATALOG_VER', '2');
+    r = await call({ action: 'client.init', token: A });
+    assert.equal(r.products.find(p => p.id === 'P001').nombre, 'CAMBIADO'); // new version -> rebuilt
+    api.sandbox.CACHE_CHUNK = 3000; api.sandbox.cfgSet_('CATALOG_VER', '3');
+    r = await call({ action: 'client.init', token: A }); assert.equal(r.products.length, 395 + 7);
+    const keys = [...api.cache._store.keys()].filter(k => k.startsWith('cat:3.'.replace('.', ':')));
+    assert.ok(keys.length > 5, 'chunked: ' + keys.length);
+    api.sandbox.update_('Productos', row, { nombre: 'OTRO' });
+    r = await call({ action: 'client.init', token: A });
+    assert.equal(r.products.find(p => p.id === 'P001').nombre, 'CAMBIADO'); // from chunked cache, reassembled intact
+    assert.equal(r.products.length, 402);
+    // staff.day uses the same cache for categories
+    assert.equal((await call({ action: 'staff.day', key: S, entrega: E })).categories.P001, 'Abarrotes');
+    // adding a product row invalidates automatically
+    add({ id: 'T8', nombre: 'Nuevo', unidades: 'pza' });
+    assert.ok((await call({ action: 'client.init', token: A })).products.some(p => p.id === 'T8'));
+  });
+  await t('order lines written/edited/deleted correctly (batch)', async () => {
+    const it = (i, c) => ({ producto_id: 'P00' + i, nombre: 'p' + i, unidad: 'pza', cantidad: c });
+    const a = await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: E, nota: '', items: [it(1, 1), it(2, 2), it(3, 3), it(4, 4)] } });
+    const b = await call({ action: 'client.submit', token: A, order: { seccion: '', entrega: E, nota: '', items: [it(1, 7)] } });
+    const e = await call({ action: 'client.submit', token: A, order: { numero: a.order.numero, seccion: '', entrega: E, nota: '', items: [it(2, 5), it(3, 6)] } });
+    assert.deepEqual(e.order.items.map(x => x.cantidad), [5, 6]);
+    const day = await call({ action: 'staff.day', key: S, entrega: E });
+    assert.deepEqual(day.orders.find(o => o.numero === b.order.numero).items.map(x => x.cantidad), [7]); // neighbour untouched
+    assert.deepEqual(day.orders.find(o => o.numero === a.order.numero).items.map(x => x.cantidad), [5, 6]);
+    const ls = api.ss.getSheetByName('Lineas').d.filter(r => r[0] === a.order.numero); assert.equal(ls.length, 2);
   });
   console.log(`${n} passed`); srv.close();
 })();
